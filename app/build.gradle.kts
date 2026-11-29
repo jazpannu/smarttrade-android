@@ -12,8 +12,8 @@ android {
         applicationId = "com.pannulabs.smarttrade"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "1.3.2"
+        versionCode = 9
+        versionName = "1.4.0"
     }
 
     // One fixed release key, so every new APK installs over the previous one as an update.

@@ -1,0 +1,36 @@
+{
+ "type": "snapshot",
+ "snapshot": null,
+ "broker_error": "",
+ "scanner": {
+  "ready": true,
+  "managed": true,
+  "service_state": "connected",
+  "coins": 0,
+  "open_signals": 1,
+  "last_boundary_ms": 0,
+  "sl_min_pct": 0,
+  "sl_max_pct": 7.0
+ },
+ "signal_service": {
+  "state": "connected",
+  "detail": "",
+  "license": {
+   "name": "fixture",
+   "plan": "autotrade",
+   "expires_ms": 1798559927435,
+   "exits_only": true,
+   "grace_until_ms": null,
+   "coins": 0,
+   "last_scan_ms": 0,
+   "ready": false,
+   "server_version": "1.0.0"
+  },
+  "last_event_ms": null,
+  "connected_since_ms": 1795967927456,
+  "bad_signatures": 0,
+  "license_set": true,
+  "open_signals": 1
+ },
+ "paused": false
+}

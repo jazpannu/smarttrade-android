@@ -31,6 +31,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pannulabs.smarttrade.EngineState
+import com.pannulabs.smarttrade.LicenseInfo
+import com.pannulabs.smarttrade.serviceStateText
 import com.pannulabs.smarttrade.SignalRow
 import com.pannulabs.smarttrade.long
 import com.pannulabs.smarttrade.num
@@ -54,7 +56,33 @@ fun SignalsScreen(st: EngineState) {
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             val ready = sc.optBoolean("ready")
-            CardRow(
+            if (st.managed) {
+                // production engine: signals come from the PannuLabs signal server
+                val svc = st.signalService
+                val lic = LicenseInfo.from(svc)
+                val state = svc.optString("state")
+                CardRow(
+                    { StatCard("Coins scanned", lic?.coins?.toString() ?: "-", "${st.openSignals.size} open signals", it, accent = Blue) },
+                    { StatCard("Signal service", serviceStateText(state), "PannuLabs signal server", it,
+                        when (state) { "connected" -> Green; "rejected", "cert_error" -> Red; else -> Amber }) },
+                )
+                CardRow(
+                    {
+                        if (lic == null) StatCard("Licence", "-", "not connected", it)
+                        else if (lic.exitsOnly) StatCard("Licence", "EXPIRED", "exits only - renew", it, Red)
+                        else StatCard("Licence", "${lic.daysLeft()} days", "${lic.plan} until ${ts(lic.expiresMs)}", it,
+                            if (lic.daysLeft() > 7) Green else Amber, accent = Amber)
+                    },
+                    {
+                        val closed = st.closedSignals
+                        val net = closed.sumOf { s -> s.netPct }
+                        val wins = closed.count { s -> s.netPct > 0 }
+                        if (closed.isEmpty()) StatCard("Signal track record", "-", "no closed signals yet", it)
+                        else StatCard("Signal track record", String.format("%+.1f%%", net),
+                            "last ${closed.size}: $wins wins (${wins * 100 / closed.size}%)", it, pnlColor(net), trend = net)
+                    },
+                )
+            } else CardRow(
                 { StatCard("Coins scanned", if (ready) sc.optInt("coins").toString() else "loading...", "${sc.optInt("open_signals")} open signals", it, accent = Blue) },
                 {
                     if (sc.has("ws_connections")) {
@@ -66,7 +94,7 @@ fun SignalsScreen(st: EngineState) {
             val closed = st.closedSignals
             val net = closed.sumOf { it.netPct }
             val wins = closed.count { it.netPct > 0 }
-            CardRow(
+            if (!st.managed) CardRow(
                 { StatCard("Last 6h scan", ts(sc.long("last_boundary_ms")).ifEmpty { "-" },
                     "stop ${price(sc.num("sl_min_pct"))}-${price(sc.num("sl_max_pct"))}%", it, accent = Amber) },
                 {

@@ -109,6 +109,14 @@ class EngineViewModel(app: Application) : AndroidViewModel(app) {
             onDone()
         }
 
+    /** Production engines: save the PannuLabs licence code (PLLIC1-...) on the engine. */
+    fun setLicense(code: String, onDone: () -> Unit) =
+        call("set_license", JSONObject().put("code", code)) { r ->
+            _state.update { s -> s.copy(signalService = r.optJSONObject("signal_service") ?: s.signalService) }
+            say("Licence saved - connecting to the PannuLabs signal server")
+            onDone()
+        }
+
     override fun onCleared() {
         client?.stop()
     }

@@ -7,6 +7,12 @@ trade history, the Excel View (trade journal, monthly/yearly summaries, .xlsx ex
 
 Bundles the PannuLabs logo and the Inter font (SIL Open Font License, see `Inter-LICENSE.txt`).
 
+## Production engines (PannuLabs SmartTrade 2.x)
+With the production engine the strategy runs on the PannuLabs signal server. The app then shows a **Licence** tab
+(instead of Scanner settings) to paste the `PLLIC1-...` licence code and see its status, the Signals page shows the
+signal service and licence, and Trading has the "Only trades with a stop under" setting. Older engines still get the
+Scanner tab.
+
 ## Connect
 On the server running the engine, create a code for the phone:
 

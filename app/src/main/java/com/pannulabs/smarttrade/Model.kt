@@ -88,6 +88,10 @@ data class EngineState(
     val brokerError: String = "",
     val snapshot: Snapshot? = null,
     val scanner: JSONObject = JSONObject(),
+    /** Production engines (2.x): the strategy runs on the PannuLabs signal server, the engine only trades. */
+    val managed: Boolean = false,
+    /** Production engines: signal server connection + licence ({"state","detail","license":{...},...}). */
+    val signalService: JSONObject = JSONObject(),
     val notes: List<Note> = emptyList(),
     val trades: List<Trade> = emptyList(),
     val rawTrades: List<JSONObject> = emptyList(),
@@ -123,6 +127,7 @@ data class EngineState(
             snapshot = Snapshot.from(msg.optJSONObject("snapshot")) ?: snapshot,
             brokerError = msg.str("broker_error"),
             scanner = msg.optJSONObject("scanner") ?: scanner,
+            signalService = msg.optJSONObject("signal_service") ?: signalService,
             paused = msg.optBoolean("paused", paused),
         )
         "tables" -> withTables(msg)
@@ -140,8 +145,33 @@ data class EngineState(
                 brokerError = s.str("broker_error"),
                 snapshot = Snapshot.from(s.optJSONObject("snapshot")),
                 scanner = s.optJSONObject("scanner") ?: JSONObject(),
+                managed = s.optBoolean("managed_strategy"),
+                signalService = s.optJSONObject("signal_service") ?: JSONObject(),
                 notes = s.optJSONArray("notes").objects().map(Note::from),
             ).withSettings(s.optJSONObject("settings")).withTables(s)
         }
     }
+}
+
+/** The licence block of a production engine's signal service status, or null. */
+data class LicenseInfo(val name: String, val plan: String, val expiresMs: Long, val exitsOnly: Boolean, val coins: Int) {
+    fun daysLeft(nowMs: Long = System.currentTimeMillis()): Long = maxOf(0L, (expiresMs - nowMs) / 86_400_000L)
+
+    companion object {
+        fun from(service: JSONObject): LicenseInfo? = service.optJSONObject("license")?.let {
+            LicenseInfo(it.str("name"), it.str("plan"), it.long("expires_ms"), it.optBoolean("exits_only"), it.optInt("coins"))
+        }
+    }
+}
+
+/** Short text for the signal service state (same words as the Windows panel). */
+fun serviceStateText(state: String): String = when (state) {
+    "connected" -> "Connected"
+    "connecting" -> "Connecting..."
+    "reconnecting" -> "Unreachable"
+    "rejected" -> "Licence refused"
+    "cert_error" -> "Wrong server"
+    "no_license" -> "No licence"
+    "" -> "-"
+    else -> state
 }

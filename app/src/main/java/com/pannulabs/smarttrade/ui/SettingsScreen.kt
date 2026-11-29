@@ -38,6 +38,8 @@ import androidx.compose.ui.unit.sp
 import com.pannulabs.smarttrade.ConnState
 import com.pannulabs.smarttrade.Conn
 import com.pannulabs.smarttrade.EngineState
+import com.pannulabs.smarttrade.LicenseInfo
+import com.pannulabs.smarttrade.serviceStateText
 import com.pannulabs.smarttrade.LockViewModel
 import com.pannulabs.smarttrade.Biometric
 import androidx.compose.material3.Switch
@@ -53,6 +55,7 @@ fun SettingsScreen(
     st: EngineState, conn: Conn, hasCode: Boolean,
     onConnect: (String) -> String?, onDisconnect: (Boolean) -> Unit,
     onSave: (String, JSONObject) -> Unit, onSaveKeys: (String, String, () -> Unit) -> Unit,
+    onSetLicense: (String, () -> Unit) -> Unit,
     toast: (String) -> Unit,
     lock: LockViewModel, verify: (String, () -> Unit) -> Unit,
 ) {
@@ -60,7 +63,7 @@ fun SettingsScreen(
     val connected = conn.state == ConnState.CONNECTED
     Column(Modifier.fillMaxSize()) {
         ScrollableTabRow(selectedTabIndex = tab, containerColor = Bg, contentColor = TextC, edgePadding = 8.dp) {
-            listOf("Connection", "Trading", "Scanner", "Binance API", "Security").forEachIndexed { i, t ->
+            listOf("Connection", "Trading", if (st.managed) "Licence" else "Scanner", "Binance API", "Security").forEachIndexed { i, t ->
                 Tab(selected = i == tab, onClick = { tab = i }, text = { Text(t, fontSize = 13.sp) })
             }
         }
@@ -71,7 +74,8 @@ fun SettingsScreen(
             when (tab) {
                 0 -> ConnectionTab(conn, hasCode, onConnect, onDisconnect)
                 1 -> if (connected) TradingTab(st, onSave, toast) else NeedEngine()
-                2 -> if (connected) ScannerTab(st, onSave, toast) else NeedEngine()
+                2 -> if (!connected) NeedEngine() else if (st.managed) LicenseTab(st, onSetLicense, toast)
+                     else ScannerTab(st, onSave, toast)
                 3 -> if (connected) KeysTab(st, onSaveKeys, toast) else NeedEngine()
                 4 -> SecurityTab(lock, verify)
             }
@@ -226,6 +230,7 @@ private fun TradingTab(st: EngineState, onSave: (String, JSONObject) -> Unit, to
     val dev = remember(k) { mutableStateOf(fmt(t.num("max_entry_deviation_pct"))) }
     val dl = remember(k) { mutableStateOf(t.numOrNull("daily_loss_limit_pct")?.let(::fmt) ?: "0") }
     val bal = remember(k) { mutableStateOf(fmt(t.num("paper_balance"))) }
+    val slmax = remember(k) { mutableStateOf(fmt(t.num("max_sl_pct"))) }
     var confirmLive by remember { mutableStateOf<JSONObject?>(null) }
 
     Choice("Trading mode", listOf("paper" to "Paper trading (simulated)", "live" to "Binance futures"), mode) { mode = it }
@@ -233,6 +238,11 @@ private fun TradingTab(st: EngineState, onSave: (String, JSONObject) -> Unit, to
     Choice("Trade side", listOf("both" to "Both long and short", "long" to "Long only", "short" to "Short only"), side) { side = it }
     MutedText("Only signals on the selected side are traded. Open trades on the other side are still closed normally.")
     NumField("Risk per trade", risk, "%")
+    if (st.managed) {
+        NumField("Only trades with a stop under (0 = off)", slmax, "%")
+        MutedText("Wide stops give small positions at the same risk. Signals whose stop is further than this from the " +
+            "live price are skipped.")
+    }
     Choice("Risk is calculated on", listOf(
         "lower" to "Lower of balance and equity (recommended)",
         "equity" to "Equity, including open profit/loss",
@@ -244,7 +254,8 @@ private fun TradingTab(st: EngineState, onSave: (String, JSONObject) -> Unit, to
     NumField("Skip if price moved more than", dev, "%")
     NumField("Daily loss limit (0 = off)", dl, "% of equity today")
     NumField("Paper starting balance", bal, "USDT")
-    MutedText("Max stop-loss %, fees and slippage are set once, on the Scanner tab.")
+    MutedText(if (st.managed) "Tested PannuLabs setup: long only, 1% risk, 3x, max 10 open trades, stops under 7%."
+              else "Max stop-loss %, fees and slippage are set once, on the Scanner tab.")
 
     Button(onClick = {
         try {
@@ -258,6 +269,7 @@ private fun TradingTab(st: EngineState, onSave: (String, JSONObject) -> Unit, to
                 .put("max_entry_deviation_pct", d("Price move limit", dev.value, 0.1, 20.0))
                 .put("paper_balance", d("Paper balance", bal.value, 100.0, 10_000_000.0))
                 .put("daily_loss_limit_pct", if (dlv > 0) dlv else JSONObject.NULL)
+            if (st.managed) patch.put("max_sl_pct", d("Stop limit", slmax.value, 0.0, 100.0))
             val alreadyReal = t.str("mode") == "live" && !t.optBoolean("testnet", true)
             if (mode == "live" && !demo.value && !alreadyReal) confirmLive = patch else onSave("trading", patch)
         } catch (e: IllegalArgumentException) {
@@ -270,6 +282,53 @@ private fun TradingTab(st: EngineState, onSave: (String, JSONObject) -> Unit, to
             "Binance futures account. Continue?", "Yes, go live", onYes = { onSave("trading", p) },
             onDismiss = { confirmLive = null }, danger = true)
     }
+}
+
+// ---- licence (production engines) -------------------------------------------------------------------------
+@Composable
+private fun LicenseTab(st: EngineState, onSetLicense: (String, () -> Unit) -> Unit, toast: (String) -> Unit) {
+    val svc = st.signalService
+    val lic = LicenseInfo.from(svc)
+    var code by remember { mutableStateOf("") }
+    H1("PannuLabs licence")
+    ListCard {
+        val state = svc.str("state")
+        KV("Signal service", serviceStateText(state), when (state) {
+            "connected" -> Green; "rejected", "cert_error" -> Red; else -> Amber })
+        if (svc.str("detail").isNotEmpty() && state != "connected") {
+            Spacer(Modifier.height(4.dp)); MutedText(svc.str("detail"))
+        }
+        if (lic != null) {
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth()) {
+                KV("Licence", lic.name, modifier = Modifier.weight(1f))
+                KV("Plan", lic.plan, modifier = Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth()) {
+                KV("Valid until", ts(lic.expiresMs), modifier = Modifier.weight(1f))
+                KV("Days left", lic.daysLeft().toString(), if (lic.daysLeft() > 7) Green else Amber, Modifier.weight(1f))
+            }
+            if (lic.exitsOnly) {
+                Spacer(Modifier.height(8.dp))
+                Text("EXPIRED: no new trades. Open trades still get their exit signals - renew with PannuLabs.",
+                    color = Red, fontSize = 13.sp)
+            }
+        }
+    }
+    OutlinedTextField(
+        value = code, onValueChange = { code = it }, label = { Text(if (lic == null) "Licence code" else "New licence code") },
+        placeholder = { Text("PLLIC1-...", color = Muted) }, visualTransformation = PasswordVisualTransformation(),
+        singleLine = true, modifier = Modifier.fillMaxWidth(),
+    )
+    Button(onClick = {
+        val c = code.filterNot { it.isWhitespace() }
+        if (!c.startsWith("PLLIC1-")) toast("Paste the licence code from PannuLabs (it starts with PLLIC1-)")
+        else onSetLicense(c) { code = "" }
+    }) { Text("Save licence on the engine") }
+    MutedText("Signals come from the PannuLabs signal server; the strategy is managed there. Your engine only receives " +
+        "signals and places your orders - your Binance keys never leave your server. If the licence expires, no new " +
+        "trades are opened, but open trades still get their exit signals for 30 days.")
 }
 
 // ---- scanner ------------------------------------------------------------------------------------------

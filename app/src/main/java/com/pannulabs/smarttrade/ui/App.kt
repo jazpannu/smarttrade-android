@@ -114,6 +114,7 @@ fun App(vm: EngineViewModel, lock: LockViewModel, verify: (String, () -> Unit) -
                     onDisconnect = vm::disconnect,
                     onSave = { section, patch -> vm.saveSettings(section, patch) },
                     onSaveKeys = vm::saveKeys,
+                    onSetLicense = vm::setLicense,
                     toast = { /* shown through the view model so it survives recomposition */ msg -> vm.showToast(msg) },
                     lock = lock, verify = verify,
                 )

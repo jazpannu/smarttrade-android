@@ -63,4 +63,27 @@ class ProtocolTest {
         assertNotNull(st.snapshot)
         assertTrue(st.paused)
     }
+
+    @Test
+    fun productionEngineShowsLicenceInsteadOfScanner() {
+        var st = EngineState().merge(JSONObject(res("hello_production.json")))
+        assertTrue(st.managed)
+        assertFalse(st.scannerSettings.has("sl_max_pct"))
+        assertEquals(7.0, st.trading.num("max_sl_pct"), 1e-9)
+        assertEquals("long", st.trading.str("trade_side"))
+        assertEquals("connected", st.signalService.str("state"))
+        val lic = LicenseInfo.from(st.signalService)!!
+        assertEquals("fixture", lic.name)
+        assertEquals("autotrade", lic.plan)
+        assertFalse(lic.exitsOnly)
+        assertTrue(lic.daysLeft(0) > 0)
+        assertEquals("Connected", serviceStateText("connected"))
+        assertEquals(1, st.openSignals.size)
+
+        st = st.merge(JSONObject(res("snapshot_production.json")))
+        assertTrue(LicenseInfo.from(st.signalService)!!.exitsOnly)
+
+        // older engines have no managed flag: the Scanner settings stay
+        assertFalse(EngineState().merge(JSONObject(res("hello.json"))).managed)
+    }
 }
