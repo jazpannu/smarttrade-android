@@ -100,7 +100,7 @@ fun App(vm: EngineViewModel, lock: LockViewModel, verify: (String, () -> Unit) -
     ) { pad ->
         Column(Modifier.fillMaxSize().padding(pad)) {
             when (page) {
-                0 -> DashboardScreen(st, connected, vm::setPaused, vm::closeAll, vm::closeTrade)
+                0 -> DashboardScreen(st, connected, vm::setPaused, vm::closeAll, vm::closeTrade, vm::engineRequest)
                 1 -> SignalsScreen(st)
                 2 -> ActivityScreen(st)
                 3 -> HistoryScreen(st)

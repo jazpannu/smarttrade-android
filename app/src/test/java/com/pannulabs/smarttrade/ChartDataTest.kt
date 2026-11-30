@@ -45,4 +45,11 @@ class ChartDataTest {
         assertTrue(s <= old - 7 * day && s > old - 8 * day)                      // old trade: from a week before entry
         assertEquals(0L, s % Candles.INTERVAL_MS)
     }
+
+    @Test
+    fun parsesEngineCandles() {
+        val r = org.json.JSONObject("""{"candles":[[1764460800000,142.1,145.0,141.2,144.5]],"live":true}""")
+        assertEquals(listOf(Candle(1764460800000, 142.1, 145.0, 141.2, 144.5)), Candles.parseEngine(r))
+        assertEquals(0, Candles.parseEngine(org.json.JSONObject("{}")).size)
+    }
 }

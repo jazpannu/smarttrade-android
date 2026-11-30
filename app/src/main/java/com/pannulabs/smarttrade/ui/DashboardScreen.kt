@@ -50,6 +50,7 @@ import androidx.compose.ui.platform.LocalContext
 fun DashboardScreen(
     st: EngineState, connected: Boolean,
     onPause: (Boolean) -> Unit, onCloseAll: () -> Unit, onClose: (Position) -> Unit,
+    engineRequest: suspend (String, org.json.JSONObject) -> Result<org.json.JSONObject>,
 ) {
     var confirmAll by remember { mutableStateOf(false) }
     var confirmOne by remember { mutableStateOf<Position?>(null) }
@@ -117,7 +118,7 @@ fun DashboardScreen(
 
     chartId?.let { id ->
         val p = snap?.positions?.find { it.id == id } ?: chartPos      // keeps showing if it closes meanwhile
-        if (p != null) PositionChartSheet(p, st.modeBadge) { chartId = null; chartPos = null }
+        if (p != null) PositionChartSheet(p, st.modeBadge, engineRequest) { chartId = null; chartPos = null }
     }
 
     if (confirmAll) Confirm(

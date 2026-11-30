@@ -62,6 +62,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
+import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -85,12 +86,14 @@ private const val MAX_VW = 400f
 /** Chart of one open position, opened from the position card. [mode] is the engine's PAPER / DEMO / LIVE badge. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PositionChartSheet(p: Position, mode: String, onDismiss: () -> Unit) {
+fun PositionChartSheet(
+    p: Position, mode: String, engine: suspend (String, JSONObject) -> Result<JSONObject>, onDismiss: () -> Unit,
+) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss, sheetState = sheet, containerColor = Bg,
         dragHandle = { BottomSheetDefaults.DragHandle(color = Border) },
-    ) { PositionChartContent(p, mode) }
+    ) { PositionChartContent(p, mode, engine) }
 }
 
 /** Which part of the chart is shown and how. Plain state, read while drawing, so a change only redraws. */
@@ -104,7 +107,7 @@ private class ChartView {
 }
 
 @Composable
-private fun PositionChartContent(p: Position, mode: String) {
+private fun PositionChartContent(p: Position, mode: String, engine: suspend (String, JSONObject) -> Result<JSONObject>) {
     val demo = mode == "DEMO"
     val long = p.side == "LONG"
     val candles = remember { mutableStateListOf<Candle>() }
@@ -116,30 +119,58 @@ private fun PositionChartContent(p: Position, mode: String) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val view = remember { ChartView() }
 
-    LaunchedEffect(p.symbol, demo, attempt) {
-        failed = null
-        try {
-            val l = withTimeout(25_000) { Candles.load(p.symbol, demo, p.openedMs) }
-            if (l.isEmpty()) failed = "Binance has no chart data for ${p.symbol}."
-            else { candles.clear(); candles.addAll(l) }
-        } catch (e: TimeoutCancellationException) {
-            failed = "Binance took too long to answer."
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            failed = "Couldn't load the chart. Check your internet connection."
-        }
+    // Where the candles come from: Binance directly from the phone, or (when this network blocks Binance) the engine.
+    var source by remember { mutableStateOf<String?>(null) }
+    fun applyCandle(c: Candle) {
+        val prev = candles.lastOrNull()?.c
+        Candles.merge(candles, c)
+        if (source == "direct") Candles.remember(p.symbol, demo, c)
+        if (prev != null && c.c != prev) { tickUp = c.c > prev; tickAt = System.currentTimeMillis() }
     }
-    DisposableEffect(p.symbol, demo) {
-        val s = CandleStream(p.symbol, demo, onCandle = { c ->
-            if (candles.isEmpty()) return@CandleStream                   // history not loaded yet
-            val prev = candles.last().c
-            Candles.merge(candles, c)
-            Candles.remember(p.symbol, demo, c)
-            if (c.c != prev) { tickUp = c.c > prev; tickAt = System.currentTimeMillis() }
-        }, onConnected = { live = it })
-        s.start()
-        onDispose { s.close() }
+
+    LaunchedEffect(p.symbol, demo, attempt) {
+        failed = null; source = null; live = false
+        if (!Candles.directBlocked()) {
+            val l = try { withTimeout(15_000) { Candles.load(p.symbol, demo, p.openedMs) } }
+                catch (e: TimeoutCancellationException) { null }
+                catch (e: CancellationException) { throw e }
+                catch (e: Exception) { null }
+            if (!l.isNullOrEmpty()) { candles.clear(); candles.addAll(l); source = "direct"; return@LaunchedEffect }
+            Candles.markBlocked()                                       // this network can't reach Binance
+        }
+        val args = JSONObject().put("symbol", p.symbol).put("from_ms", Candles.startFor(p.openedMs, System.currentTimeMillis()))
+        engine("candles", args)
+            .onSuccess { r ->
+                val l = Candles.parseEngine(r)
+                if (l.isEmpty()) failed = "No chart data for ${p.symbol}."
+                else { candles.clear(); candles.addAll(l); live = r.optBoolean("live"); source = "engine" }
+            }
+            .onFailure { e ->
+                val m = e.message ?: ""
+                failed = when {
+                    "unknown command" in m -> "This network blocks Binance, and your engine needs an update to load charts."
+                    "not connected" in m -> "This network blocks Binance, and the engine is not connected."
+                    else -> "Couldn't load the chart: $m"
+                }
+            }
+    }
+    DisposableEffect(source) {                                          // direct: Binance live stream on the phone
+        val s = if (source == "direct") CandleStream(p.symbol, demo, onCandle = { c -> if (candles.isNotEmpty()) applyCandle(c) },
+            onConnected = { live = it }).also { it.start() } else null
+        onDispose { s?.close() }
+    }
+    LaunchedEffect(source) {
+        if (source == "direct") {                                       // stream blocked on this network: use the engine
+            delay(12_000)
+            if (!live) source = "engine"
+        }
+        if (source == "engine") while (true) {                         // engine: poll the newest candle every 2 s
+            delay(2_000)
+            val since = candles.lastOrNull()?.t ?: continue
+            engine("candles", JSONObject().put("symbol", p.symbol).put("since_ms", since))
+                .onSuccess { r -> Candles.parseEngine(r).forEach { applyCandle(it) }; live = r.optBoolean("live") }
+                .onFailure { live = false }
+        }
     }
     LaunchedEffect(Unit) { while (true) { delay(200); now = System.currentTimeMillis() } }
 

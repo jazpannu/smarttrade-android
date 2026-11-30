@@ -33,8 +33,22 @@ object Candles {
     private const val PAGE = 1500
 
     val http: OkHttpClient by lazy {
-        OkHttpClient.Builder().connectTimeout(6, TimeUnit.SECONDS).readTimeout(8, TimeUnit.SECONDS)
-            .callTimeout(10, TimeUnit.SECONDS).pingInterval(20, TimeUnit.SECONDS).build()
+        OkHttpClient.Builder().connectTimeout(5, TimeUnit.SECONDS).readTimeout(6, TimeUnit.SECONDS)
+            .callTimeout(7, TimeUnit.SECONDS).pingInterval(20, TimeUnit.SECONDS).build()
+    }
+
+    /** Set when this network could not reach Binance: for a while charts go straight to the engine. */
+    @Volatile private var blockedUntil = 0L
+    fun directBlocked() = System.currentTimeMillis() < blockedUntil
+    fun markBlocked() { blockedUntil = System.currentTimeMillis() + 5 * 60_000L }
+
+    /** Candles from the engine's "candles" command: {"candles": [[t, o, h, l, c], ...], "live": bool}. */
+    fun parseEngine(o: JSONObject): List<Candle> {
+        val a = o.optJSONArray("candles") ?: return emptyList()
+        return (0 until a.length()).mapNotNull { i ->
+            val k = a.optJSONArray(i) ?: return@mapNotNull null
+            Candle(k.getLong(0), k.getDouble(1), k.getDouble(2), k.getDouble(3), k.getDouble(4))
+        }
     }
 
     private class Entry(val candles: List<Candle>, val fromMs: Long)

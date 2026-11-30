@@ -50,6 +50,10 @@ class EngineViewModel(app: Application) : AndroidViewModel(app) {
         codes.get()?.let { connect(it, save = false) }
     }
 
+    /** Send one command to the engine (used by the position chart for candles). */
+    suspend fun engineRequest(cmd: String, args: JSONObject): Result<JSONObject> =
+        client?.request(cmd, args) ?: Result.failure(RuntimeException("not connected to the engine"))
+
     fun toastShown() { _toast.value = null }
     fun showToast(text: String) { _toast.value = text }
     private fun say(text: String) = showToast(text)
