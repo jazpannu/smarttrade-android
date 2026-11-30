@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.ShowChart
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.ui.draw.clip
@@ -52,6 +53,8 @@ fun DashboardScreen(
 ) {
     var confirmAll by remember { mutableStateOf(false) }
     var confirmOne by remember { mutableStateOf<Position?>(null) }
+    var chartId by remember { mutableStateOf<Int?>(null) }
+    var chartPos by remember { mutableStateOf<Position?>(null) }
     val snap = st.snapshot
     val maxTrades = st.trading.optInt("max_open_trades", 0)
     val leverage = st.trading.optInt("leverage", 0)
@@ -105,10 +108,16 @@ fun DashboardScreen(
             item { H1("Open positions (${snap.positions.size})", Modifier.padding(top = 6.dp)) }
             if (snap.positions.isEmpty()) item { Empty("No open positions - new trades appear here") }
             items(snap.positions.sortedByDescending { it.unrealized }, key = { it.id }) { p ->
-                PositionCard(p, leverage, connected, onShare = { roi -> PnlShare.share(ctx, p, roi) }) { confirmOne = p }
+                PositionCard(p, leverage, connected, onShare = { roi -> PnlShare.share(ctx, p, roi) },
+                    onChart = { chartId = p.id; chartPos = p }) { confirmOne = p }
             }
         }
         item { Spacer(Modifier.height(12.dp)) }
+    }
+
+    chartId?.let { id ->
+        val p = snap?.positions?.find { it.id == id } ?: chartPos      // keeps showing if it closes meanwhile
+        if (p != null) PositionChartSheet(p, st.modeBadge) { chartId = null; chartPos = null }
     }
 
     if (confirmAll) Confirm(
@@ -127,7 +136,9 @@ fun DashboardScreen(
 
 /** Binance-style position card: B/S badge, PnL with share, ROI on margin, size/margin/prices grid, one Close button. */
 @Composable
-private fun PositionCard(p: Position, leverage: Int, connected: Boolean, onShare: (Double) -> Unit, onClose: () -> Unit) {
+private fun PositionCard(
+    p: Position, leverage: Int, connected: Boolean, onShare: (Double) -> Unit, onChart: () -> Unit, onClose: () -> Unit,
+) {
     val long = p.side == "LONG"
     val size = p.qty * p.mark
     val margin = if (leverage > 0) size / leverage else 0.0
@@ -142,6 +153,16 @@ private fun PositionCard(p: Position, leverage: Int, connected: Boolean, onShare
             ) { Text(if (long) "B" else "S", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp) }
             Spacer(Modifier.width(8.dp))
             Text(p.symbol, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TextC)
+            Spacer(Modifier.weight(1f))
+            Row(
+                Modifier.clip(RoundedCornerShape(8.dp)).background(Panel2).clickable(onClick = onChart)
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Outlined.ShowChart, contentDescription = null, tint = Brand, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(5.dp))
+                Text("Chart", color = TextC, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
         }
         Spacer(Modifier.height(12.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
