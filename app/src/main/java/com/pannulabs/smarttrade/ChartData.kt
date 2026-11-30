@@ -33,8 +33,8 @@ object Candles {
     private const val PAGE = 1500
 
     val http: OkHttpClient by lazy {
-        OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS)
-            .pingInterval(20, TimeUnit.SECONDS).build()
+        OkHttpClient.Builder().connectTimeout(6, TimeUnit.SECONDS).readTimeout(8, TimeUnit.SECONDS)
+            .callTimeout(10, TimeUnit.SECONDS).pingInterval(20, TimeUnit.SECONDS).build()
     }
 
     private class Entry(val candles: List<Candle>, val fromMs: Long)
@@ -74,17 +74,20 @@ object Candles {
         cache[key(symbol, demo)] = Entry(l, e.fromMs)
     }
 
-    private fun fetch(symbol: String, demo: Boolean, startMs: Long, endMs: Long): List<Candle> =
-        try {
-            fetchFrom(if (demo) DEMO_REST else LIVE_REST, symbol, startMs, endMs)
-        } catch (e: IOException) {
-            if (demo) fetchFrom(LIVE_REST, symbol, startMs, endMs) else throw e      // demo unreachable: live prices
+    /** Demo trades read Binance Demo; if it is slow, fails or has no candles for the coin, live Binance is used. */
+    private fun fetch(symbol: String, demo: Boolean, startMs: Long, endMs: Long): List<Candle> {
+        if (demo) {
+            val got = try { fetchFrom(DEMO_REST, symbol, startMs, endMs) } catch (e: IOException) { emptyList() }
+            if (got.isNotEmpty()) return got
         }
+        return fetchFrom(LIVE_REST, symbol, startMs, endMs)
+    }
 
     private fun fetchFrom(base: String, symbol: String, startMs: Long, endMs: Long): List<Candle> {
         val out = ArrayList<Candle>()
         var cur = startMs
-        while (cur <= endMs) {
+        var pages = 0
+        while (cur <= endMs && pages++ < 8) {
             val url = "$base/fapi/v1/klines?symbol=$symbol&interval=$INTERVAL&startTime=$cur&limit=$PAGE"
             val body = http.newCall(Request.Builder().url(url).build()).execute().use { r ->
                 if (!r.isSuccessful) throw IOException("Binance HTTP ${r.code}")

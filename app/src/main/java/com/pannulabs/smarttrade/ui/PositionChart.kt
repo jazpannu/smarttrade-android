@@ -57,7 +57,11 @@ import com.pannulabs.smarttrade.Candle
 import com.pannulabs.smarttrade.CandleStream
 import com.pannulabs.smarttrade.Candles
 import com.pannulabs.smarttrade.Position
+import androidx.compose.material3.TextButton
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeout
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -104,19 +108,26 @@ private fun PositionChartContent(p: Position, mode: String) {
     val demo = mode == "DEMO"
     val long = p.side == "LONG"
     val candles = remember { mutableStateListOf<Candle>() }
-    var failed by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf<String?>(null) }
+    var attempt by remember { mutableStateOf(0) }
     var live by remember { mutableStateOf(false) }
     var tickUp by remember { mutableStateOf<Boolean?>(null) }
     var tickAt by remember { mutableLongStateOf(0L) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val view = remember { ChartView() }
 
-    LaunchedEffect(p.symbol, demo) {
+    LaunchedEffect(p.symbol, demo, attempt) {
+        failed = null
         try {
-            val l = Candles.load(p.symbol, demo, p.openedMs)
-            candles.clear(); candles.addAll(l)
+            val l = withTimeout(25_000) { Candles.load(p.symbol, demo, p.openedMs) }
+            if (l.isEmpty()) failed = "Binance has no chart data for ${p.symbol}."
+            else { candles.clear(); candles.addAll(l) }
+        } catch (e: TimeoutCancellationException) {
+            failed = "Binance took too long to answer."
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            failed = true
+            failed = "Couldn't load the chart. Check your internet connection."
         }
     }
     DisposableEffect(p.symbol, demo) {
@@ -168,7 +179,10 @@ private fun PositionChartContent(p: Position, mode: String) {
             when {
                 candles.isNotEmpty() -> CandleChart(candles, p, cur, view,
                     tagColor = if (now - tickAt < 400) (if (tickUp == true) Green else Red) else PriceC)
-                failed -> Text("Couldn't load the chart. Check your internet connection.", color = Muted, fontSize = 13.sp)
+                failed != null -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(failed ?: "", color = Muted, fontSize = 13.sp)
+                    TextButton(onClick = { attempt++ }) { Text("Retry", color = Brand, fontWeight = FontWeight.SemiBold) }
+                }
                 else -> Text("Loading chart...", color = Muted, fontSize = 13.sp)
             }
         }
@@ -326,7 +340,9 @@ private fun CandleChart(c: List<Candle>, p: Position, cur: Double, view: ChartVi
     ) {
         val plotW = size.width - axisW
         val plotH = size.height - axisH
-        val (lo, hi) = if (view.auto) fit(c, view, p, eIdx) else view.lo to view.hi
+        val (lo0, hi0) = if (view.auto) fit(c, view, p, eIdx) else view.lo to view.hi
+        if (!lo0.isFinite() || !hi0.isFinite() || hi0 <= lo0) return@Canvas
+        val lo = lo0; val hi = hi0
         val cw = plotW / view.vw
         fun x(i: Float) = (i - view.off) * cw + cw / 2
         fun y(v: Double) = ((hi - v) / (hi - lo) * plotH).toFloat()
@@ -343,8 +359,9 @@ private fun CandleChart(c: List<Candle>, p: Position, cur: Double, view: ChartVi
         val bestY = y(best); val zoneY = y(zoneTop)
 
         clipRect(0f, 0f, plotW, plotH) {
-            var v = ceil(lo / step) * step                                   // price grid
-            while (v < hi) { drawLine(GridC, Offset(0f, y(v.toDouble())), Offset(plotW, y(v.toDouble())), 1f); v += step }
+            var v = ceil(lo / step) * step                                   // price grid (bounded: never hangs)
+            var g = 0
+            while (v < hi && g++ < 40) { drawLine(GridC, Offset(0f, y(v.toDouble())), Offset(plotW, y(v.toDouble())), 1f); v += step }
             val days = (view.vw / 4f).let { if (it > 35) 14 else if (it > 17) 7 else if (it > 8) 3 else 1 }
             for (i in s until e) {                                            // day lines (local time)
                 val day = (c[i].t + tz.getOffset(c[i].t)) / 86_400_000L
@@ -399,7 +416,8 @@ private fun CandleChart(c: List<Candle>, p: Position, cur: Double, view: ChartVi
         drawLine(Border, Offset(plotW, 0f), Offset(plotW, plotH), 1f)
         drawLine(Border, Offset(0f, plotH), Offset(plotW, plotH), 1f)
         var v = ceil(lo / step) * step
-        while (v < hi) {
+        var g = 0
+        while (v < hi && g++ < 40) {
             val yy = y(v.toDouble())
             if (yy > textPx && yy < plotH - 4) text(String.format(Locale.US, "%.${dec}f", v), plotW + 8f, yy + textPx / 3, Muted, paint)
             v += step
