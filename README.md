@@ -7,6 +7,16 @@ trade history, the Excel View (trade journal, monthly/yearly summaries, .xlsx ex
 
 Bundles the PannuLabs logo and the Inter font (SIL Open Font License, see `Inter-LICENSE.txt`).
 
+## Position chart
+Each open position has a **Chart** button. It shows the coin's candles with the trade drawn on them: entry line and
+marker, stop-loss, and a position box: red risk zone from entry to stop-loss, a faint green zone from entry to the
+best price reached since entry (plus a little room), and a brighter fill from entry to the current price. Candles come straight from Binance's public futures data on the phone (no API key, so the engine's Binance
+limits are not used): Binance Demo for demo trades, live Binance for live and paper trades. The current candle and
+price update live over a WebSocket while the chart is open; it disconnects when the chart closes. If the phone's network blocks
+Binance (common on mobile data), the chart asks the engine instead and polls it every 2 seconds (needs a production
+engine with the `candles` command). Drag to move,
+pinch to zoom, drag the price scale to stretch prices, double-tap (or tap "A") to fit again.
+
 ## Production engines (PannuLabs SmartTrade 2.x)
 With the production engine the strategy runs on the PannuLabs signal server. The app then shows a **Licence** tab
 (instead of Scanner settings) to paste the `PLLIC1-...` licence code and see its status, the Signals page shows the
