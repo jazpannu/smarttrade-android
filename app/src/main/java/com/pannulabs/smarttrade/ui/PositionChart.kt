@@ -199,6 +199,17 @@ private fun entryIndex(c: List<Candle>, openedMs: Long): Int {
     return i
 }
 
+/** Best price since entry (highest high for longs, lowest low for shorts) and the top of the green zone:
+ *  the best price plus a little room (15% of the move, at least 0.3R) so it stays visible near the entry. */
+private fun rewardZone(c: List<Candle>, p: Position, eIdx: Int): Pair<Double, Double> {
+    val long = p.side == "LONG"
+    var best = p.entry
+    if (eIdx >= 0) for (i in eIdx until c.size) best = if (long) max(best, c[i].h) else min(best, c[i].l)
+    val move = abs(best - p.entry)
+    val pad = max(move * 0.15, abs(p.entry - p.sl) * 0.3)
+    return best to (p.entry + (if (long) 1 else -1) * (move + pad))
+}
+
 /** Price range that fits the visible candles (plus the position lines while the position box is on screen). */
 private fun fit(c: List<Candle>, view: ChartView, p: Position, eIdx: Int): Pair<Float, Float> {
     val s = max(0, floor(view.off).toInt())
@@ -208,7 +219,8 @@ private fun fit(c: List<Candle>, view: ChartView, p: Position, eIdx: Int): Pair<
     for (i in s until e) { lo = min(lo, c[i].l); hi = max(hi, c[i].h) }
     if (lo == Double.MAX_VALUE) { lo = c.last().l; hi = c.last().h }
     if (eIdx >= 0 && eIdx < view.off + view.vw) {
-        lo = minOf(lo, p.entry, p.sl); hi = maxOf(hi, p.entry, p.sl)
+        val top = rewardZone(c, p, eIdx).second
+        lo = minOf(lo, p.entry, p.sl, top); hi = maxOf(hi, p.entry, p.sl, top)
     }
     val m = (hi - lo) * 0.08
     return (lo - m).toFloat() to (hi + m).toFloat()
@@ -327,6 +339,8 @@ private fun CandleChart(c: List<Candle>, p: Position, cur: Double, view: ChartVi
         val boxRight = x((n - 1).toFloat()) + cw * 6
         val nowY = y(cur); val entryY = y(p.entry); val slY = y(p.sl)
         val good = (if (p.side == "LONG") 1 else -1) * (cur - p.entry) >= 0
+        val (best, zoneTop) = rewardZone(c, p, eIdx)
+        val bestY = y(best); val zoneY = y(zoneTop)
 
         clipRect(0f, 0f, plotW, plotH) {
             var v = ceil(lo / step) * step                                   // price grid
@@ -339,9 +353,13 @@ private fun CandleChart(c: List<Candle>, p: Position, cur: Double, view: ChartVi
             }
             if (!entryX.isNaN() && entryX < plotW) {                          // position box
                 val left = entryX
-                drawRect(Red.copy(alpha = 0.16f), Offset(left, min(entryY, slY)), Size(boxRight - left, abs(slY - entryY)))
-                drawRect((if (good) Green else Red).copy(alpha = if (good) 0.16f else 0.28f),
-                    Offset(left, min(entryY, nowY)), Size(boxRight - left, abs(nowY - entryY)))
+                val wBox = boxRight - left
+                drawRect(Red.copy(alpha = 0.14f), Offset(left, min(entryY, slY)), Size(wBox, abs(slY - entryY)))
+                drawRect(Green.copy(alpha = 0.10f), Offset(left, min(entryY, zoneY)), Size(wBox, abs(zoneY - entryY)))
+                drawRect((if (good) Green else Red).copy(alpha = if (good) 0.20f else 0.24f),     // where it is now
+                    Offset(left, min(entryY, nowY)), Size(wBox, abs(nowY - entryY)))
+                if (best != p.entry) drawLine(Green.copy(alpha = 0.7f), Offset(left, bestY), Offset(boxRight, bestY), 1.5f,
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(3f, 5f)))
                 drawLine(TextC, Offset(left, entryY), Offset(boxRight, entryY), 2.5f)
             }
             for (i in s until e) {                                            // candles
@@ -357,6 +375,10 @@ private fun CandleChart(c: List<Candle>, p: Position, cur: Double, view: ChartVi
                 if (abs(slY - entryY) > textPx * 1.8f)
                     text(String.format(Locale.US, "Risk %.1f%% · 1R", abs(p.entry - p.sl) / p.entry * 100), tx,
                         (entryY + slY) / 2 + textPx / 3, Red, paint)
+                if (best != p.entry && abs(bestY - entryY) > textPx * 1.8f && abs(bestY - nowY) > textPx * 1.4f) {
+                    val bp = abs(best / p.entry - 1) * 100
+                    text(String.format(Locale.US, "Best +%.2f%%", bp), tx, bestY - textPx * 0.4f, Green, paint)
+                }
                 if (abs(nowY - entryY) > textPx * 1.8f) {
                     val pct = (if (p.side == "LONG") 1 else -1) * (cur / p.entry - 1) * 100
                     text(String.format(Locale.US, "%+.2f%%", pct), tx, (entryY + nowY) / 2 + textPx / 3, if (good) Green else Red, paint)
