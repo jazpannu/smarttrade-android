@@ -6,6 +6,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -38,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.Font
@@ -119,6 +121,10 @@ fun BrandWordmark(size: Int = 18, tight: Boolean = false) = Text(
     fontFamily = Inter, fontWeight = FontWeight.ExtraBold, fontSize = size.sp,
     lineHeight = if (tight) (size + 2).sp else androidx.compose.ui.unit.TextUnit.Unspecified,
 )
+
+@Composable
+fun BrandLogo(size: Int = 30) =
+    Image(painterResource(R.drawable.logo), contentDescription = "PannuLabs", modifier = Modifier.size(size.dp))
 
 // ---- text -------------------------------------------------------------------------------------------
 @Composable

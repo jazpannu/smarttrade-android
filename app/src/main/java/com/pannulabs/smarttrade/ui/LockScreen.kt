@@ -29,7 +29,9 @@ fun LockScreen(message: String?, onUnlock: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        BrandWordmark(30)
+        BrandLogo(88)
+        Spacer(Modifier.height(10.dp))
+        BrandWordmark(26)
         Spacer(Modifier.height(28.dp))
         Icon(Icons.Filled.Fingerprint, contentDescription = null, tint = Brand, modifier = Modifier.size(52.dp))
         Spacer(Modifier.height(12.dp))

@@ -128,6 +128,8 @@ private fun TopBar(badge: String, state: ConnState, title: String, settingsOpen:
     val (txt, col) = stateText(state)
     Column(Modifier.fillMaxWidth().background(Bg).statusBarsPadding()) {
         Row(Modifier.padding(start = 14.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            BrandLogo(30)
+            Spacer(Modifier.width(8.dp))
             Column {
                 // Tight line heights: the default 24sp body line height left a big gap between the two lines.
                 BrandWordmark(17, tight = true)
