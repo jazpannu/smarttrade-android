@@ -4,9 +4,11 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RadialGradient
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
@@ -78,8 +80,12 @@ object PnlShare {
             return p.measureText(s)
         }
 
-        // Header: two-tone wordmark (no logo mark beside it)
-        val wx = M
+        // Header: logo + two-tone wordmark
+        BitmapFactory.decodeResource(ctx.resources, R.drawable.logo)?.let { logo ->
+            c.drawBitmap(logo, null, Rect(M.toInt(), 72, M.toInt() + 120, 192), Paint(Paint.FILTER_BITMAP_FLAG))
+            logo.recycle()
+        }
+        val wx = M + 144
         var x = wx
         listOf("Pannu" to TEXT, "Labs " to GREEN, "Smart" to TEXT, "Trade" to GREEN).forEach { (part, col) ->
             x += text(part, x, 132f, bold, 52f, col)
